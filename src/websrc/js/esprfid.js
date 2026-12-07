@@ -977,6 +977,10 @@ function initFileListTable() {
             {
               return("Main Event Log");
             }
+            if (value.indexOf("mqttpending") >= 0)
+            {
+              return("MQTT Pending Access Log");
+            }
             if (value.indexOf("latestlog") >= 0)
             {
               return("Access Log");
@@ -1019,6 +1023,9 @@ function initFileListTable() {
                 .append($('<span/>', {'class': 'glyphicon glyphicon-search'}))
                 .on("click", this, viewfile))
                 .appendTo(actions);
+            var user_button = ($('<a/>', {'class':'btn btn-sm btn-default','title':'Download','href':'/downloadlog?file=' + encodeURIComponent(value),'download':value.replace(/^\//, '')})
+                .append($('<span/>', {'class': 'glyphicon glyphicon-download-alt'})))
+                .appendTo(actions);
             var user_button = ($('<a/>', {'class':'btn btn-sm btn-default','filename':value})
                 .append($('<span/>', {'class': 'glyphicon glyphicon-resize-full'}))
                 .on("click", this, splitfile))
@@ -1050,7 +1057,7 @@ function initFileListTable() {
     function viewfile(e)
     { 
       theCurrentLogFile = this.getAttribute('filename');
-      if (theCurrentLogFile.indexOf("latestlog") >= 0)
+      if (theCurrentLogFile.indexOf("latestlog") >= 0 || theCurrentLogFile.indexOf("mqttpending") >= 0)
       {
         getContent("#logcontent");
       }
@@ -1156,6 +1163,19 @@ function initEventTable() {
   });
 }
 
+function pendingToAccessEntry(p) {
+  var types = {"Always": 1, "Admin": 99, "Disabled": 0, "Denied": 98, "Expired": 2};
+  var a = Array.isArray(p.access) ? p.access[0] : p.access;
+  var denied = ["Denied", "Disabled", "Expired", "Wrong pin code"].indexOf(a) >= 0;
+  return {
+    "timestamp": p.time,
+    "uid": p.uid,
+    "username": p.username,
+    "acctype": types[a] !== undefined ? types[a] : 98,
+    "access": denied ? 0 : 1
+  };
+}
+
 function initLatestLogTable() {
   var newlist = [];
   for (var i = 0; i < data.length; i++) {
@@ -1164,6 +1184,9 @@ function initLatestLogTable() {
     newlist[i].value = {};
     try {
       var dup = JSON.parse(data[i]);
+      if (dup.payload) {
+        dup = pendingToAccessEntry(dup.payload);
+      }
     } catch(e)
     {
       var dup = {"uid":0,"acctype":99,"timestamp":0,"username":"Error in logfile entry"}

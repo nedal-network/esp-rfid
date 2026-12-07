@@ -74,8 +74,94 @@ void onMqttDisconnect(AsyncMqttClientDisconnectReason reason)
 	}
 }
 
+#define MQTT_PENDING_FILE "/mqttpending.json"
+#define MQTT_PENDING_MAX_BYTES 32768
+
+// Access events that could not be sent are kept with their original timestamp
+void mqttStorePending(JsonDocument *root, String const &topic)
+{
+	File f = SPIFFS.open(MQTT_PENDING_FILE, "a");
+	if (!f)
+	{
+		return;
+	}
+	if (f.size() < MQTT_PENDING_MAX_BYTES)
+	{
+		DynamicJsonDocument entry(1024);
+		entry["topic"] = topic;
+		entry["payload"].set(root->as<JsonVariant>());
+		serializeJson(entry, f);
+		f.print("\n");
+	}
+	f.close();
+}
+
+// Sends one stored event per call, called from loop()
+void mqttFlushPending()
+{
+	static unsigned long lastTry = 0;
+	if (!config.mqttEnabled || !mqttClient.connected() || millis() - lastTry < 200)
+	{
+		return;
+	}
+	lastTry = millis();
+	if (!SPIFFS.exists(MQTT_PENDING_FILE))
+	{
+		return;
+	}
+	File f = SPIFFS.open(MQTT_PENDING_FILE, "r");
+	if (!f)
+	{
+		return;
+	}
+	if (f.size() == 0)
+	{
+		f.close();
+		return;
+	}
+	String line = f.readStringUntil('\n');
+	String rest = "";
+	while (f.available())
+	{
+		rest += f.readStringUntil('\n') + "\n";
+	}
+	f.close();
+	DynamicJsonDocument entry(1024);
+	if (deserializeJson(entry, line) == DeserializationError::Ok && entry.containsKey("payload"))
+	{
+		String stopic(config.mqttTopic);
+		stopic = stopic + "/" + entry["topic"].as<String>();
+		String payload;
+		serializeJson(entry["payload"], payload);
+		if (mqttClient.publish(stopic.c_str(), 0, false, payload.c_str()) == 0)
+		{
+			return;
+		}
+	}
+	if (rest.length() == 0)
+	{
+		File w = SPIFFS.open(MQTT_PENDING_FILE, "w");
+		if (w)
+		{
+			w.close();
+		}
+		return;
+	}
+	File w = SPIFFS.open(MQTT_PENDING_FILE, "w");
+	if (w)
+	{
+		w.print(rest);
+		w.close();
+	}
+}
+
 void mqttPublishEvent(JsonDocument *root, String topic)
 {
+	if (config.mqttEnabled && !mqttClient.connected() && root->containsKey("access") && (topic == "send" || topic == "tag"))
+	{
+		mqttStorePending(root, topic);
+		return;
+	}
 	if (config.mqttEnabled && mqttClient.connected())
 	{
 		String stopic(config.mqttTopic);

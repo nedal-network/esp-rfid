@@ -91,6 +91,20 @@ void ICACHE_FLASH_ATTR setupWebServer() {
 		request->send(200, "text/plain", "Success");
 		writeEvent("INFO", "websrv", "Login success!", remoteIP);
 	});
+	server.on("/downloadlog", HTTP_GET, [](AsyncWebServerRequest *request) {
+		if (!request->authenticate(httpUsername, config.httpPass)) {
+			return request->requestAuthentication();
+		}
+		if (!request->hasParam("file")) {
+			return request->send(400, "text/plain", "Missing file");
+		}
+		String filename = request->getParam("file")->value();
+		if (filename.indexOf("..") >= 0 || (filename.indexOf("latestlog") < 0 && filename.indexOf("eventlog") < 0 && filename.indexOf("mqttpending") < 0) || !SPIFFS.exists(filename)) {
+			return request->send(404, "text/plain", "Not found");
+		}
+		AsyncWebServerResponse *response = request->beginResponse(SPIFFS, filename, "application/octet-stream", true);
+		request->send(response);
+	});
 	server.rewrite("/", "/index.html");
 	server.begin();
 }

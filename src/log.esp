@@ -229,6 +229,12 @@ void ICACHE_FLASH_ATTR sendFileList(int page, AsyncWebSocketClient *client)
 	size_t last = page * FILES_PER_PAGE;
 	size_t numFiles = 0;
 
+	if (!SPIFFS.exists("/mqttpending.json"))
+	{
+		File pending = SPIFFS.open("/mqttpending.json", "w");
+		pending.close();
+	}
+
 	Dir dir = SPIFFS.openDir("/");
 	while (dir.next())
 	{
@@ -236,7 +242,7 @@ void ICACHE_FLASH_ATTR sendFileList(int page, AsyncWebSocketClient *client)
 		//	if (dir.isFile()) // isFile is implemented in Arduino Core 2.5.1 - We'll have to wait for the ISR not in IRAM fix
 
 		String thisFileName = dir.fileName();
-		if ((thisFileName.indexOf("latestlog") >= 0) || (thisFileName.indexOf("eventlog") >= 0)) // for the time being we just check filenames
+		if ((thisFileName.indexOf("latestlog") >= 0) || (thisFileName.indexOf("eventlog") >= 0) || (thisFileName.indexOf("mqttpending") >= 0)) // for the time being we just check filenames
 		{
 			if (numFiles >= first && numFiles < last)
 			{

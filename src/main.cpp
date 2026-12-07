@@ -183,6 +183,7 @@ void ICACHE_RAM_ATTR loop()
 	previousLoopMillis = currentMillis;
 	
 	trySyncNTPtime(10);
+	mqttFlushPending();
 
 	openLockButton.update();
 	if (config.openlockpin != 255 && openLockButton.fell())
